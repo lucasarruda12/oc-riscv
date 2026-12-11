@@ -25,6 +25,7 @@ Em hardware, a expressão se traduz naturalmente para um circuito com dois multi
 
 \begin{figure}[htb]
   \centering
+  \caption{Diagrama de blocos do miniacelerador.}
   \begin{tikzpicture}[
     block/.style = {
       draw, rectangle,
@@ -76,12 +77,11 @@ Em hardware, a expressão se traduz naturalmente para um circuito com dois multi
     % Output arrow
     \draw[arrow] (max.east) -- (y);
   \end{tikzpicture}
-  \caption{Diagrama de blocos do miniacelerador.}
   \legend{Fonte: elaborado pelos autores}
   \label{fig:miniacelerador}
 \end{figure}
 
-Seguindo as orientações do trabalho, as entradas $x_1, x_2, w_1, w_2$ codificam inteiros de 8 bits com sinal e a saída $y$ codifica um inteiro de 32 bits com sinal. 
+Seguindo as orientações do trabalho, as entradas $x_1, x_2, w_1, w_2$ codificam inteiros de 8 \emph{bits} com sinal e a saída $y$ codifica um inteiro de 32 \emph{bits} com sinal. 
 Para garantir que, durante a síntese e simlação do código em \emph{SystemVerilog}, a implementação seja considerada como circuito puramente combinacional, utilizamos o bloco \verb|always_comb| e utilizamos somente funções e recursos que podem ser sintetizadas em circuito combinacional.
 
 \subsection{Testes e Resultados}
@@ -108,13 +108,13 @@ Para validar o comportamento do miniacelerador, executamos seis casos de teste d
 \end{table}
 
 Para sintetizar, simular e gerar as formas de onda da execução do circuito, utilizamos a ferramenta \emph{verilator}, na versão 5.054.
-m cada caso de teste, as entradas do miniacelerador recebem os estímulos correspondentes e, após um intervalo de 10~ns (para a propagação dos sinais na lógica combinacional), a saída obtida é comparada ao valor esperado para validação do resultado, avançando em seguida para o próximo teste.
+Em cada caso de teste, as entradas do miniacelerador recebem os estímulos correspondentes e, após um intervalo de 10~ns (para a propagação dos sinais na lógica combinacional), a saída obtida é comparada ao valor esperado para validação do resultado, avançando em seguida para o próximo teste.
 
 
 \begin{figure}[htbp]
     \centering
-    \caption{Formas de onda geradas pelos testes.}
-    \includegraphics[width=\textwidth]{include/wave.png}
+    \caption{Formas de onda geradas durante os testes.}
+    \includegraphics[width=0.8\textwidth]{include/wave.png}
     \label{fig:waves}
     \legend{Fonte: elaborado pelos autores}
 \end{figure}
