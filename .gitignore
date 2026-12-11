@@ -7,3 +7,5 @@ RV32I-main/transcript
 *.aux
 *.log
 *.idx
+*.vcd
+obj_dir/
