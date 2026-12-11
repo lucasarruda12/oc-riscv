@@ -1,0 +1,96 @@
+
+\section{Introdução}
+
+Muito desenvolvimento na área de IA.
+
+Tudo usa rede neural (transformer também é rede neural)
+
+Esses modelos ainda são computacionalmente muito caros. Um dos problemas é justamente esses cálculos de soma, reLU, que acontecem bilhões de vezes no processo de inferência.
+
+Uma das soluções pra isso é construir um hardware otimizado para realizar essas operações, reduzindo o número de ciclos de processador necessários para fazer os cálculos.
+
+Nosso projeto faz uma proof-of-concept disso.
+
+Ele é dividido em um miniacelerador combinacional com 2 multiplicadores e a implementação da reLU, e a integração com o RISC-V
+
+\section{Miniacelerador com 2 multiplicadores}
+
+A primeira parte do miniacelerador consiste do projeto de um circuito combinacional que implementa em hardware a operação que calcula a saída de um neurônio artificial:
+
+$$
+y = \text{max}(0, x_1 w_1 + x_2 w_2)
+$$.
+
+Em que $x_1$ e $x_2$ representam as entradas do neurônio, $w_1$ e $w_2$ representam os pesos de cada neurônio e $\max(0, \cdot)$ corresponde à função de ativação ReLU, que zera resultados negativos e mantém resultados positivos. 
+Em hardware, a expressão se traduz naturalmente para um circuito com dois multiplicadores operando em paralelo, um somador e uma comparação (que implementa a ativação), conforme descrito na Figura \ref{fig:miniacelerador}.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[
+    block/.style = {
+      draw, rectangle,
+      minimum height=1.2cm, minimum width=2.2cm,
+      align=center, fill=white
+    },
+    arrow/.style = {-{Stealth[length=2.2mm]}, thick}
+  ]
+    % Internal blocks
+    \node[block] (mul1) {Multiplicador};
+    \node[block, below=1.0cm of mul1] (mul2) {Multiplicador};
+
+    \node[block, minimum width=1.8cm] (som)
+      at ($(mul1)!0.5!(mul2) + (3.2cm, 0)$) {Somador};
+
+    \node[block, minimum width=1.4cm, right=1.0cm of som] (max) {$\max$};
+    \node[below=0.7cm of max] (zero) {$0$};
+
+    % Bounding box ("miniacelerador")
+    \begin{scope}[on background layer]
+      \node[
+        draw, dashed, rounded corners=2pt,
+        inner sep=0.45cm,
+        fit=(mul1)(mul2)(som)(max)(zero)
+      ] (accel) {};
+    \end{scope}
+
+    % External inputs
+    \node[left=1.1cm of {$(mul1.west)+(0, 0.3cm)$}]  (x1) {$x_1$};
+    \node[left=1.1cm of {$(mul1.west)+(0,-0.3cm)$}]  (w1) {$w_1$};
+    \node[left=1.1cm of {$(mul2.west)+(0, 0.3cm)$}]  (x2) {$x_2$};
+    \node[left=1.1cm of {$(mul2.west)+(0,-0.3cm)$}]  (w2) {$w_2$};
+
+    % External output
+    \node[right=1.1cm of max] (y) {$y$};
+
+    % Input arrows
+    \draw[arrow] (x1) -- ($(mul1.west)+(0, 0.3cm)$);
+    \draw[arrow] (w1) -- ($(mul1.west)+(0,-0.3cm)$);
+    \draw[arrow] (x2) -- ($(mul2.west)+(0, 0.3cm)$);
+    \draw[arrow] (w2) -- ($(mul2.west)+(0,-0.3cm)$);
+
+    % Internal routing
+    \draw[arrow] (mul1.east) -- ++(0.6cm, 0) |- ($(som.west)+(0, 0.25cm)$);
+    \draw[arrow] (mul2.east) -- ++(0.6cm, 0) |- ($(som.west)+(0,-0.25cm)$);
+    \draw[arrow] (som.east)  -- (max.west);
+    \draw[arrow] (zero.north) -- (max.south);
+
+    % Output arrow
+    \draw[arrow] (max.east) -- (y);
+  \end{tikzpicture}
+  \caption{Diagrama de blocos do miniacelerador.}
+  \label{fig:miniacelerador}
+\end{figure}
+
+Seguindo as orientações do trabalho, as entradas $x_1, x_2, w_1, w_2$ codificam inteiros de 8 bits com sinal e a saída $y$ codifica um inteiro de 32 bits com sinal. 
+Para garantir que, durante a síntese e simlação do código em \emph{SystemVerilog}, a implementação seja considerada como circuito puramente combinacional, utilizamos o bloco \verb|always_comb| e utilizamos somente funções e recursos que podem ser sintetizadas em circuito combinacional.
+
+\begin{figure}[htb]
+\begin{lstlisting}[language=Verilog, caption={Módulo combinacional do miniacelerador.}, label={lst:miniacelerador}]
+module miniacelerador (
+    // ...
+endmodule
+\end{lstlisting}
+  \caption{Diagrama de blocos do miniacelerador.}
+  \label{fig:miniacelerador}
+\end{figure}
+
