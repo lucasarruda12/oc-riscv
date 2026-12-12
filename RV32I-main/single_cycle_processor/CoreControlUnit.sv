@@ -56,14 +56,14 @@ module CoreControlUnit #(parameter XLEN = 32)
               unique case(funct3_i)
                   3'b000:
                   begin
-                      alu_op_sel_o = OP_MAX;
+                      alu_op_sel_o = OP_MAX; ///////////
                       comp_op_sel_o = OP_BUNKNOWN;
                       execute_port_b_sel_o = 1'b1; // rs2
                       reg_write_data_sel_o = RD_MUX_ALU;
                   end
                   3'b001:
                   begin
-                      alu_op_sel_o = OP_SIGN;
+                      alu_op_sel_o = OP_SIGN; /////////////////////
                       comp_op_sel_o = OP_BUNKNOWN;
                       execute_port_b_sel_o = 1'b0; // rs2
                       reg_write_data_sel_o = RD_MUX_ALU;
@@ -73,7 +73,14 @@ module CoreControlUnit #(parameter XLEN = 32)
                       alu_op_sel_o = OP_UNKNOWN;
                       comp_op_sel_o = OP_BUNKNOWN;
                       execute_port_b_sel_o = 1'b1; // rs2
-                      reg_write_data_sel_o = RD_MUX_MAC;
+                      reg_write_data_sel_o = RD_MUX_MAC; //////////////////////// O resultado não vem da ULA
+                  end
+                  3'b011: // neuron rd, rs1, rs2 -> rd = max(0, x1*w1 + x2*w2)
+                  begin
+                      alu_op_sel_o = OP_UNKNOWN;
+                      comp_op_sel_o = OP_BUNKNOWN;
+                      execute_port_b_sel_o = 1'b1; // rs2
+                      reg_write_data_sel_o = RD_MUX_ACR; // resultado vem do miniacelerador
                   end
                   default:
                   begin

@@ -26,7 +26,7 @@ module ProcessorCore
     output logic [31:0]     address_o,
 
     // Interface de "retire" para o testbench (top.sv) observar, ciclo a
-    // ciclo, qual instrucao terminou de executar. Como esse core e
+    // ciclo, qual instrucao terminou de execdfutar. Como esse core e
     // monociclo, uma instrucao "retira" a cada ciclo (exceto durante reset).
     output logic             retire_valid_o,
     output logic [31:0]      retire_pc_o,
@@ -47,6 +47,16 @@ module ProcessorCore
 
     logic [31:0]reg_source_3;
     logic [31:0]mac_result;
+
+    // Miniacelerador (neuronio artificial): y = max(0, x1*w1 + x2*w2)
+    logic signed [7:0]  acr_x1, acr_w1, acr_x2, acr_w2;
+    logic signed [31:0] acr_result;
+
+    // Operandos empacotados: rs1 = {.., x2, x1}, rs2 = {.., w2, w1}
+    assign acr_x1 = reg_source_1[7:0];
+    assign acr_x2 = reg_source_1[15:8];
+    assign acr_w1 = reg_source_2[7:0];
+    assign acr_w2 = reg_source_2[15:8];
 
     logic [31:0]alu_port_a;
     logic [31:0]alu_port_b;
@@ -77,7 +87,7 @@ module ProcessorCore
     assign pc_next = PC + 32'd4;
     assign pc_update = pc_mux_sel ? alu_output : pc_next;
 
-    assign mac_result = reg_source_3 + (reg_source_1 * reg_source_2);
+    assign mac_result = reg_source_3 + (reg_source_1 * reg_source_2); ////////////////////
 
     always_ff @(posedge clk_i, posedge reset_i)
     begin
@@ -98,14 +108,14 @@ module ProcessorCore
     (
         .read_data_1_o      (reg_source_1),
         .read_data_2_o      (reg_source_2),
-        .read_data_3_o      (reg_source_3),
+        .read_data_3_o      (reg_source_3), ////////////////////////////////////////
         .clk_i              (clk_i),
         .write_enable_i     (reg_write_enable),
         .write_data_i       (reg_data),
         .write_address_i    (instruction[11:7]),
         .read_address_1_i   (instruction[19:15]),
         .read_address_2_i   (instruction[24:20]),
-        .read_address_3_i   (instruction[11:7])
+        .read_address_3_i   (instruction[11:7]) ////////////////////////////////////////
     );
 
     ImmediateSignExtend #(.XLEN(XLEN)) ise
@@ -154,6 +164,15 @@ module ProcessorCore
         .comp_op_sel_i    (comp_op_sel)
     );
 
+    miniacelerador acr
+    (
+        .acr_x1 (acr_x1),
+        .acr_w1 (acr_w1),
+        .acr_x2 (acr_x2),
+        .acr_w2 (acr_w2),
+        .acr_o  (acr_result)
+    );
+
     LoadAndStoreUnit #(.XLEN(XLEN)) lsu
     (
         .read_data_o         (read_data_aligned),
@@ -176,9 +195,10 @@ module ProcessorCore
              RD_MUX_ALU:    reg_data = alu_output;
              RD_MUX_BCU:    reg_data = {31'b0, branch_enable};
              RD_MUX_IMM:    reg_data = immediate;
-            RD_MUX_PC_N:    reg_data = pc_next;
-             RD_MUX_MAC:    reg_data = mac_result;
-                default:    reg_data = {XLEN{1'bz}};
+             RD_MUX_PC_N:   reg_data = pc_next;
+             RD_MUX_MAC:    reg_data = mac_result;   ////////////////////////////////////////
+             RD_MUX_ACR:    reg_data = acr_result;
+                default:    reg_data = {XLEN{1'b0}}; // era 'z: no Verilator isso misturava com o valor anterior
         endcase
     end
 

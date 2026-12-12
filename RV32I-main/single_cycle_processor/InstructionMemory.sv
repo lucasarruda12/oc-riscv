@@ -17,9 +17,14 @@ module InstructionMemory
 
     logic [31:0]instruction [63:0];
 
+    string program_file;
+
     initial
     begin
-        $readmemh("R_type.txt",instruction); // use the right txt file for testing
+        // Programa escolhido por +PROGRAM=<arquivo>; sem o argumento, usa R_type.txt
+        if (!$value$plusargs("PROGRAM=%s", program_file))
+            program_file = "R_type.txt";
+        $readmemh(program_file, instruction);
     end
 
     always_comb
