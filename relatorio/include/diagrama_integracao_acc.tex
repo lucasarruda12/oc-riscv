@@ -1,0 +1,95 @@
+\begin{figure}[htb]
+  \centering
+  \caption{Diagrama de blocos do processador com a interface de registradores internos do acelerador.}
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+    block/.style = {
+      draw, rectangle, thick,
+      minimum height=1.2cm, minimum width=2.2cm,
+      align=center, fill=white
+    },
+    reg/.style   = {block, minimum height=1.0cm, minimum width=1.8cm},
+    accel/.style = {block, fill=gray!15, line width=1.2pt},
+    arrow/.style = {-{Stealth[length=2.2mm]}, thick},
+    ctrl/.style  = {-{Stealth[length=2.2mm]}, thick, dashed},
+    lbl/.style   = {font=\footnotesize, align=center}
+  ]
+    % ---------------- Blocos do processador ----------------
+    \node[block, minimum width=1.2cm]                       (pc)   at (0, 0)      {PC};
+    \node[block]                                            (imem) at (2.8, 0)    {Memória de\\Instruções};
+    \node[block, minimum height=2.4cm, minimum width=2.6cm] (rf)   at (7.0, 0)    {Banco de\\Registradores};
+    \node[block, minimum width=2.6cm]                       (cu)   at (7.0, 3.6)  {Unidade de\\Controle};
+    \node[block]                                            (alu)  at (11.6, 1.9) {ULA};
+    \node[block]                                            (dmem) at (14.6, 1.9) {Memória\\de Dados};
+    \node[block, minimum width=1.4cm, minimum height=5.6cm] (mux)  at (21.0, 0)
+      {Mux de\\escrita\\em \emph{rd}};
+
+    % ---------------- Interface do acelerador ----------------
+    \node[reg]                                              (reg1) at (12.2, -1.8) {Par 1\\$x_1$, $w_1$};
+    \node[reg]                                              (reg2) at (12.2, -3.4) {Par 2\\$x_2$, $w_2$};
+    \node[reg, minimum height=0.9cm]                        (ptr)  at (12.2, -5.0) {Ponteiro\\de par};
+    \node[accel, minimum width=3.0cm, minimum height=1.6cm] (mini) at (15.8, -2.6)
+      {\textbf{Miniacelerador}\\$\max(0,\ x_1 w_1 + x_2 w_2)$};
+
+    \begin{scope}[on background layer]
+      \node[draw, dashed, rounded corners=2pt, inner sep=0.4cm,
+            fit=(reg1)(reg2)(ptr)(mini)] (iface) {};
+    \end{scope}
+    \node[lbl, anchor=south east] at (iface.north east) {\textbf{Interface do acelerador}};
+
+    % ---------------- Busca e decodificação ----------------
+    \draw[arrow] (pc.east) -- (imem.west);
+    \draw[arrow] (imem.east) -- node[lbl, above, pos=0.7] {rs1, rs2, rd} (rf.west);
+    \coordinate (dec) at ($(imem.east)+(0.5,0)$);
+    \fill (dec) circle (2pt);
+    \draw[arrow] (dec) |- node[lbl, pos=0.3, left] {opcode,\\funct3} (cu.west);
+
+    % ---------------- Operandos ----------------
+    \coordinate (rs1)  at ($(rf.east)+(0, 0.6)$);
+    \coordinate (rs2)  at ($(rf.east)+(0,-0.6)$);
+    \coordinate (rs1b) at ($(rs1)+(1.4,0)$);
+    \coordinate (rs2b) at ($(rs2)+(0.8,0)$);
+
+    \draw[thick] (rs1) -- node[lbl, above] {rs1} (rs1b);
+    \draw[thick] (rs2) -- node[lbl, below] {rs2} (rs2b);
+    \fill (rs1b) circle (2pt);
+    \fill (rs2b) circle (2pt);
+
+    \draw[arrow] (rs1b) |- ($(alu.west)+(0, 0.3)$);
+    \draw[arrow] (rs2b) |- ($(alu.west)+(0,-0.3)$);
+
+    % acc_load: x = rs1[7:0] e w = rs2[7:0] chegam aos dois pares; o ponteiro escolhe qual guarda
+    \draw[arrow] (rs1b) |- node[lbl, pos=0.75, above] {$x$ = rs1[7:0]} ($(reg1.west)+(0, 0.25)$);
+    \draw[arrow] (rs1b) |- ($(reg2.west)+(0, 0.25)$);
+    \draw[arrow] (rs2b) |- ($(reg1.west)+(0,-0.25)$);
+    \draw[arrow] (rs2b) |- node[lbl, pos=0.75, below] {$w$ = rs2[7:0]} ($(reg2.west)+(0,-0.25)$);
+    \draw[arrow] (ptr.north) -- node[lbl, right] {escolhe o par} (reg2.south);
+
+    % acc_exec: os dois pares guardados alimentam o miniacelerador
+    \draw[arrow] (reg1.east) -- ++(0.5,0) |- ($(mini.west)+(0, 0.3)$);
+    \draw[arrow] (reg2.east) -- ++(0.5,0) |- ($(mini.west)+(0,-0.3)$);
+
+    \draw[arrow] (alu.east) -- node[lbl, above] {endereço} (dmem.west);
+
+    % ---------------- Entradas do mux de escrita ----------------
+    \draw[arrow] ($(dmem.east)+(0, 0.3)$) -- ++(1.1, 0) |- node[lbl, pos=0.75, above] {dado lido} ($(mux.west)+(0, 2.2)$);
+    \draw[arrow] (alu.south) -- ++(0,-0.6) -| ($(dmem.east)+(0.6,-1.2)$) |- node[lbl, pos=0.75, above] {resultado} ($(mux.west)+(0, 1.2)$);
+    \node[lbl, anchor=east] (outros) at ($(mux.west)+(-0.9,-0.6)$) {comparador, imediato,\\PC+4, MAC, \texttt{neuron}};
+    \draw[arrow] (outros.east) -- ($(mux.west)+(0,-0.6)$);
+    \draw[arrow, line width=1.2pt] (mini.east) -- node[lbl, above] {$y$ (32 bits)} ($(mux.west)+(0,-2.6)$);
+
+    % ---------------- Controle ----------------
+    \draw[ctrl] (cu.east) -| node[lbl, pos=0.3, above]
+      {seleção do resultado: \texttt{acc\_exec} (opcode 0001011, funct3 101)\\$\Rightarrow$ saída do miniacelerador}
+      (mux.north);
+    \draw[ctrl] ($(cu.west)+(0,-0.35)$) -- ++(-0.5,0) |- (ptr.west);
+    \node[lbl, anchor=north west, align=left] at ($(ptr.west)+(-3.9,-0.15)$)
+      {\texttt{acc\_load}: guarda o par\\e avança o ponteiro\\\texttt{acc\_exec}: volta ao par 1};
+
+    % ---------------- Escrita de volta ----------------
+    \draw[arrow] (mux.east) -- ++(0.6,0) |- ($(iface.south)+(0,-1.3)$) -| node[lbl, pos=0.75, left] {dado de\\escrita} (rf.south);
+  \end{tikzpicture}%
+  }
+  \legend{Fonte: elaborado pelos autores}
+  \label{fig:integracao-acc}
+\end{figure}

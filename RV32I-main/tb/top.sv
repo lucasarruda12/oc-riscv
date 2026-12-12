@@ -56,6 +56,17 @@ module top
 
     always #5 clk = ~clk;
 
+    // Forma de onda opcional: +WAVE=<arquivo.vcd>
+    initial
+    begin
+        string wave_file;
+        if ($value$plusargs("WAVE=%s", wave_file))
+        begin
+            $dumpfile(wave_file);
+            $dumpvars(0, top);
+        end
+    end
+
     task automatic check_value
     (
         input string name,

@@ -52,7 +52,7 @@ typedef enum logic [BRANCH_SEL_LEN-1:0] {
     OP_BUNKNOWN
 } comp_select_e;
 
-parameter RD_MUX_SEL_LEN = 3;
+parameter RD_MUX_SEL_LEN = 4;
 
 typedef enum logic [RD_MUX_SEL_LEN-1:0] {
     RD_MUX_DMEM,
@@ -62,6 +62,7 @@ typedef enum logic [RD_MUX_SEL_LEN-1:0] {
     RD_MUX_PC_N,
     RD_MUX_MAC, ////////////////////////
     RD_MUX_ACR,
+    RD_MUX_ACC,
     RD_MUX_N_A
 }write_data_select_e;
 

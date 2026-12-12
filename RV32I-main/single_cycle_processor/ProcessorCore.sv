@@ -52,6 +52,11 @@ module ProcessorCore
     logic signed [7:0]  acr_x1, acr_w1, acr_x2, acr_w2;
     logic signed [31:0] acr_result;
 
+    //Acelerador com registradores internos
+    logic               acc_load;
+    logic               acc_exec;
+    logic signed [31:0] acc_result;
+
     // Operandos empacotados: rs1 = {.., x2, x1}, rs2 = {.., w2, w1}
     assign acr_x1 = reg_source_1[7:0];
     assign acr_x2 = reg_source_1[15:8];
@@ -137,6 +142,8 @@ module ProcessorCore
         .load_store_type_o                (load_store_type),
         .data_memory_write_enable_o       (data_memory_write_enable),
         .reg_write_data_sel_o             (reg_write_data_sel),
+        .acc_load_o                       (acc_load),
+        .acc_exec_o                       (acc_exec),
         .op_code_i                        (instruction[6:0]),
         .funct3_i                         (instruction[14:12]),
         .funct7_bit5_i                    (instruction[30]),
@@ -173,6 +180,17 @@ module ProcessorCore
         .acr_o  (acr_result)
     );
 
+    AcceleratorInterface acc_if
+    (
+        .clk_i    (clk_i),
+        .reset_i  (reset_i),
+        .load_i   (acc_load),
+        .exec_i   (acc_exec),
+        .x_i      (reg_source_1[7:0]),
+        .w_i      (reg_source_2[7:0]),
+        .result_o (acc_result)
+    );
+
     LoadAndStoreUnit #(.XLEN(XLEN)) lsu
     (
         .read_data_o         (read_data_aligned),
@@ -198,6 +216,7 @@ module ProcessorCore
              RD_MUX_PC_N:   reg_data = pc_next;
              RD_MUX_MAC:    reg_data = mac_result;   ////////////////////////////////////////
              RD_MUX_ACR:    reg_data = acr_result;
+             RD_MUX_ACC:    reg_data = acc_result;
                 default:    reg_data = {XLEN{1'b0}}; // era 'z: no Verilator isso misturava com o valor anterior
         endcase
     end

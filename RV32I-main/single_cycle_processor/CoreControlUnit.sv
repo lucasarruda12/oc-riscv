@@ -22,6 +22,8 @@ module CoreControlUnit #(parameter XLEN = 32)
     output load_store_type_e        load_store_type_o,
     output logic                    data_memory_write_enable_o,
     output write_data_select_e      reg_write_data_sel_o,
+    output logic                    acc_load_o,   // acc_load: guarda um par no acelerador
+    output logic                    acc_exec_o,   // acc_exec: executa com os pares guardados
     input logic [6:0]               op_code_i,
     input logic [2:0]               funct3_i,
     input logic                     funct7_bit5_i,
@@ -44,6 +46,8 @@ module CoreControlUnit #(parameter XLEN = 32)
 
     always_comb
     begin
+        acc_load_o = 1'b0;
+        acc_exec_o = 1'b0;
 
         unique case(op_code_i)
             OP_CUSTOM_TYPE:
@@ -81,6 +85,23 @@ module CoreControlUnit #(parameter XLEN = 32)
                       comp_op_sel_o = OP_BUNKNOWN;
                       execute_port_b_sel_o = 1'b1; // rs2
                       reg_write_data_sel_o = RD_MUX_ACR; // resultado vem do miniacelerador
+                  end
+                  3'b100: // acc_load rs1, rs2 -> guarda (x = rs1[7:0], w = rs2[7:0])
+                  begin
+                      reg_write_enable_o = 1'b0; // nao escreve em rd
+                      acc_load_o = 1'b1;
+                      alu_op_sel_o = OP_UNKNOWN;
+                      comp_op_sel_o = OP_BUNKNOWN;
+                      execute_port_b_sel_o = 1'b1; // rs2
+                      reg_write_data_sel_o = RD_MUX_N_A;
+                  end
+                  3'b101: // acc_exec rd -> rd = max(0, x1*w1 + x2*w2) com os pares guardados
+                  begin
+                      acc_exec_o = 1'b1;
+                      alu_op_sel_o = OP_UNKNOWN;
+                      comp_op_sel_o = OP_BUNKNOWN;
+                      execute_port_b_sel_o = 1'b1;
+                      reg_write_data_sel_o = RD_MUX_ACC; // resultado vem da interface do acelerador
                   end
                   default:
                   begin

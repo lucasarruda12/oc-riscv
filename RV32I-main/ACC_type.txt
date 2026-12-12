@@ -1,0 +1,49 @@
+// Teste da interface com registradores internos do miniacelerador
+// acc_load rs1, rs2 (opcode 0001011, funct3 100): guarda (x = rs1[7:0], w = rs2[7:0]); 1o par, depois 2o par
+// acc_exec rd       (opcode 0001011, funct3 101): rd = max(0, x1*w1 + x2*w2)
+// Caso 1: (x1,w1)=(3,4), (x2,w2)=(2,5) -> 22
+00300093   // 00: addi x1, x0, 3
+00400113   // 04: addi x2, x0, 4
+0020c00b   // 08: acc_load x1, x2
+00200093   // 0c: addi x1, x0, 2
+00500113   // 10: addi x2, x0, 5
+0020c00b   // 14: acc_load x1, x2
+0000550b   // 18: acc_exec x10
+// Caso 2: (-5,4), (2,3) -> -14 -> ReLU 0
+ffb00093   // 1c: addi x1, x0, -5
+00400113   // 20: addi x2, x0, 4
+0020c00b   // 24: acc_load x1, x2
+00200093   // 28: addi x1, x0, 2
+00300113   // 2c: addi x2, x0, 3
+0020c00b   // 30: acc_load x1, x2
+0000558b   // 34: acc_exec x11
+// Caso 3: (-10,-3), (-2,5) -> 20  (x1 = 0xFFFFFFF6: bits [31:8] ignorados)
+ff600093   // 38: addi x1, x0, -10
+ffd00113   // 3c: addi x2, x0, -3
+0020c00b   // 40: acc_load x1, x2
+ffe00093   // 44: addi x1, x0, -2
+00500113   // 48: addi x2, x0, 5
+0020c00b   // 4c: acc_load x1, x2
+0000560b   // 50: acc_exec x12
+// Caso 4: tudo -128 -> 32768 (0x8000)
+f8000093   // 54: addi x1, x0, -128
+0010c00b   // 58: acc_load x1, x1
+0010c00b   // 5c: acc_load x1, x1
+0000568b   // 60: acc_exec x13
+// Caso 5: tudo 127 -> 32258 (0x7E02)
+07f00113   // 64: addi x2, x0, 127
+0021400b   // 68: acc_load x2, x2
+0021400b   // 6c: acc_load x2, x2
+0000570b   // 70: acc_exec x14
+// Caso 6: (-128,127), (-128,127) -> -32512 -> ReLU 0
+0020c00b   // 74: acc_load x1, x2
+0020c00b   // 78: acc_load x1, x2
+0000578b   // 7c: acc_exec x15
+// Guarda os resultados na memoria de dados (enderecos 0..5)
+00a02023   // 80: sw x10, 0(x0)
+00b020a3   // 84: sw x11, 1(x0)
+00c02123   // 88: sw x12, 2(x0)
+00d021a3   // 8c: sw x13, 3(x0)
+00f022a3   // 90: sw x15, 5(x0)
+00e02223   // 94: sw x14, 4(x0)            # store de conclusao (COMPLETE 4 00007e02)
+0000006f   // 98: jal x0, 0                # fim: laco infinito

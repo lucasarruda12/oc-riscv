@@ -1,0 +1,17 @@
+[dumpfile] "neuron.vcd"
+[timestart] 0
+@28
+TOP.top.clk
+@22
+TOP.top.PrCore.PC[31:0]
+TOP.top.PrCore.instruction[31:0]
+@420
+TOP.top.PrCore.acr_x1[7:0]
+TOP.top.PrCore.acr_w1[7:0]
+TOP.top.PrCore.acr_x2[7:0]
+TOP.top.PrCore.acr_w2[7:0]
+TOP.top.PrCore.acr_result[31:0]
+@28
+TOP.top.PrCore.reg_write_enable
+@420
+TOP.top.PrCore.reg_data[31:0]
