@@ -1,16 +1,13 @@
 \section{Introdução}
 
-Muito desenvolvimento na área de IA.
+As redes neurais artificiais são a base da maior parte dos sistemas atuais de aprendizado de máquina, incluindo os modelos do tipo \textit{transformer}.
+A inferência nesses modelos exige um número muito grande de multiplicações, somas e aplicações de funções de ativação, o que tem um custo computacional elevado. 
+Uma forma de reduzir esse custo é utilizar \texit{hardware} dedicado, capaz de executar essas operações em menos ciclos do que um processador de propósito geral.
 
-Tudo usa rede neural (transformer também é rede neural)
-
-Esses modelos ainda são computacionalmente muito caros. Um dos problemas é justamente esses cálculos de soma, reLU, que acontecem bilhões de vezes no processo de inferência.
-
-Uma das soluções pra isso é construir um hardware otimizado para realizar essas operações, reduzindo o número de ciclos de processador necessários para fazer os cálculos.
-
-Nosso projeto faz uma proof-of-concept disso.
-
-Ele é dividido em um miniacelerador combinacional com 2 multiplicadores e a implementação da reLU, e a integração com o RISC-V
+Este projeto apresenta uma prova de conceito dessa ideia e está dividido em duas
+etapas: (i) o projeto de um miniacelerador combinacional com dois multiplicadores e função de ativação ReLU;
+ e (ii) a integração desse miniacelerador ao processador RISC-V RV32I
+monociclo, por meio de instruções customizadas.
 
 \section{Miniacelerador com 2 multiplicadores}
 
@@ -77,7 +74,7 @@ Em hardware, a expressão se traduz naturalmente para um circuito com dois multi
     % Output arrow
     \draw[arrow] (max.east) -- (y);
   \end{tikzpicture}
-  \legend{Fonte: elaborado pelos autores}
+  \legend{Fonte: Autoria prória (2026)}
   \label{fig:miniacelerador}
 \end{figure}
 
@@ -104,7 +101,7 @@ Para validar o comportamento do miniacelerador, executamos seis casos de teste d
     $-128$ & $127$  & $-128$ & $127$  & $0$     & Caso-limite negativo \\
     \bottomrule
   \end{tabular}
-  \legend{Fonte: elaborado pelos autores.}
+  \legend{Fonte: Autoria prória (2026)}
 \end{table}
 
 Para sintetizar, simular e gerar as formas de onda da execução do circuito, utilizamos a ferramenta \emph{verilator}, na versão 5.054.
@@ -121,6 +118,161 @@ Em cada caso de teste, as entradas do miniacelerador recebem os estímulos corre
 
 As formas de onda geradas durante a execução foram interpretadas com auxílio da ferramenta \emph{GTKWave}, na versão 3.3.128, e estão ilustradas na Figura \ref{fig:waves}. Os resultados obtidos nos casos de teste confirmam o funcionamento correto do circuito, validando o comportamento esperado do miniacelerador.
 
+\section*{Integração do miniacelerador ao RISC-V}
+Na segunda etapa, o miniacelerador foi adicionado ao núcleo do processador
+\verb|ProcessorCore.sv| como uma unidade de \textit{hardware} dedicada, sem alterar o banco de
+registradores.
+O processador seleciona o acelerador por meio de instruções de formato R com \emph{opcode} \verb|0001011| (\emph{custom-0}), 
+reservado pela arquitetura RISC-V para extensões. O campo \verb|funct3| identifica a operação.
+
+\subsection{Interface entre o processador e o acelerador}
+
+A operação precisa de quatro operandos ($x_1$, $w_1$, $x_2$ e $w_2$), mas uma instrução de formato R possui apenas dois registradores de origem (\verb|rs1| e \verb|rs2|). Foram implementados dois mecanismos para contornar essa limitação, resumidos na Tabela~\ref{tab:instrucoes}.
+
+\begin{table}[htb]
+  \centering
+  \caption{Instruções customizadas do acelerador (\emph{opcode} 0001011).}
+  \label{tab:instrucoes}
+  \begin{tabular}{llp{8cm}}
+    \toprule
+    Instrução & \texttt{funct3} & Operação \\
+    \midrule
+    \texttt{neuron rd, rs1, rs2} & \texttt{011} & Calcula o neurônio a partir de operandos empacotados e grava o resultado em \texttt{rd}. \\
+    \texttt{acc\_load rs1, rs2} & \texttt{100} & Guarda um par entrada/peso nos registradores internos. Não escreve em \texttt{rd}. \\
+    \texttt{acc\_exec rd} & \texttt{101} & Calcula o neurônio com os pares guardados e grava o resultado em \texttt{rd}. \\
+    \bottomrule
+  \end{tabular}
+  \legend{Fonte: Autoria prória (2026).}
+\end{table}
+
+\subsubsection{Instrução \texttt{neuron}: operandos empacotados}
+Cada registrador de 32 \emph{bits} transporta dois operandos de 8 \emph{bits}, conforme a Tabela~\ref{tab:empacotamento}. Os \emph{bits} [31:16] são ignorados.
+
+\begin{table}[htb]
+  \centering
+  \caption{Empacotamento dos operandos na instrução \texttt{neuron}.}
+  \label{tab:empacotamento}
+  \begin{tabular}{cccc}
+    \toprule
+    Registrador & \emph{Bits} [31:16] & \emph{Bits} [15:8] & \emph{Bits} [7:0] \\
+    \midrule
+    \texttt{rs1} & ignorados & $x_2$ & $x_1$ \\
+    \texttt{rs2} & ignorados & $w_2$ & $w_1$ \\
+    \bottomrule
+  \end{tabular}
+  \legend{Fonte: Autoria prória (2026).}
+\end{table}
+
+No exemplo a seguir, calcula-se $3 \cdot 4 + 2 \cdot 5 = 22$:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}
+addi   x1, x0, 0x203    # x2 = 2, x1 = 3
+addi   x2, x0, 0x504    # w2 = 5, w1 = 4
+neuron x10, x1, x2      # x10 = 22
+\end{lstlisting}
+\end{minipage}
+A Figura~\ref{fig:integracao} apresenta o caminho de dados utilizado por essa instrução.
+
+\input{include/diagrama_integracao}
+
+
+\subsubsection{Instruções \texttt{acc\_load} e \texttt{acc\_exec}: registradores internos}
+
+No segundo mecanismo, o módulo \verb|AcceleratorInterface.sv| mantém os operandos em quatro registradores de 8
+\emph{bits}. Cada \verb|acc_load| lê $x$ de \verb|rs1[7:0]| e $w$ de \verb|rs2[7:0]|. Um ponteiro de 1 \emph{bit} 
+faz com que a primeira chamada preencha o par $(x_1, w_1)$ e a segunda, o par $(x_2, w_2)$. A instrução \verb|acc_exec| 
+grava o resultado em \verb|rd| e faz o ponteiro voltar ao primeiro par. O sinal de \emph{reset} zera os registradores e o ponteiro.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}
+addi     x1, x0, 3
+addi     x2, x0, 4
+acc_load x1, x2         # x1 = 3, w1 = 4
+addi     x1, x0, 2
+addi     x2, x0, 5
+acc_load x1, x2         # x2 = 2, w2 = 5
+acc_exec x10            # x10 = 22
+\end{lstlisting}
+\end{minipage}
+
+A Figura~\ref{fig:integracao-acc} apresenta essa segunda interface.
+
+\input{include/diagrama_integracao_acc}
+
+\subsection{Decisões arquiteturais}
+
+A principal decisão do projeto foi tratar o acelerador como uma unidade de execução do próprio processador, 
+acionada por instruções customizadas, em vez de um periférico mapeado em memória. Dessa forma, ele recebe os 
+dados do banco de registradores e devolve o resultado pelo mesmo multiplexador de escrita das demais instruções,
+o que exige poucas alterações no caminho de dados. Como o cálculo é combinacional, o resultado fica disponível 
+no mesmo ciclo da instrução, preservando a organização monociclo.
+
+O principal desafio foi fornecer quatro operandos por meio de instruções que leem apenas dois registradores.
+ A instrução \verb|neuron| resolve essa limitação ao empacotar dois valores de 8 \emph{bits} em cada registrador,
+  reduzindo o número de instruções, mas transferindo ao programa a tarefa de organizar os dados. Como alternativa, 
+  as instruções \verb|acc_load| e \verb|acc_exec| recebem os valores separadamente e os armazenam no acelerador, 
+  o que simplifica a preparação dos operandos em troca de mais instruções e registradores.
+
+
+ \subsection{Programas de teste e resultados}
+
+Foram criados dois programas em linguagem de máquina: \verb|NEURON_type.txt|, 
+que usa a instrução \verb|neuron|, e \verb|ACC_type.txt|, que usa \verb|acc_load| e \verb|acc_exec|. 
+Ambos executam os seis casos da Tabela~\ref{tab:resultados-cpu}, 
+guardam os resultados nos registradores \verb|x10| a \verb|x15| 
+e os copiam para os endereços 0 a 5 da memória de dados. Ao final da execução, o \emph{testbench} (\verb|top.sv|) 
+compara os registradores e a memória com os valores esperados.
+
+\begin{table}[htb]
+  \centering
+  \caption{Resultados obtidos no processador com as duas interfaces.}
+  \label{tab:resultados-cpu}
+  \begin{tabular}{ccccccc}
+    \toprule
+    $(x_1, x_2)$ & $(w_1, w_2)$ & Registrador & Esperado & \texttt{neuron} & \texttt{acc\_exec} \\
+    \midrule
+    $(3, 2)$ & $(4, 5)$ & x10 & 22 & 22 & 22 \\
+    $(-5, 2)$ & $(4, 3)$ & x11 & 0 & 0 & 0 \\
+    $(-10, -2)$ & $(-3, 5)$ & x12 & 20 & 20 & 20 \\
+    $(-128, -128)$ & $(-128, -128)$ & x13 & 32768 & 32768 & 32768 \\
+    $(127, 127)$ & $(127, 127)$ & x14 & 32258 & 32258 & 32258 \\
+    $(-128, -128)$ & $(127, 127)$ & x15 & 0 & 0 & 0 \\
+    \bottomrule
+  \end{tabular}
+  \legend{Fonte: elaborado pelos autores.}
+\end{table}
+
+As simulações do processador foram executadas com o Verilator, na versão 5.020, e os dois programas foram aprovados sem divergências:
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}
+NEURON TEST: completion detected after 21 cycles
+NEURON TEST: PASS
+ACC TEST: completion detected after 37 cycles
+ACC TEST: PASS
+\end{lstlisting}
+\end{minipage}
+
+A Figura~\ref{fig:wave-acc} mostra a execução do programa \verb|ACC_type.txt|, de 0 a 386~ns, visualizada no GTKWave. A cada par de instruções \verb|acc_load|, o sinal \verb|slot_q| indica qual par está sendo gravado, primeiro $(x_1, w_1)$ e depois $(x_2, w_2)$, e \verb|reg_write_enable| fica em zero, pois essas instruções não escrevem em \verb|rd|. Em seguida, cada pulso de \verb|acc_exec| entrega o resultado em \verb|acc_result|: 22, 0, 20, 32768, 32258 e 0, valores que coincidem com a Tabela~\ref{tab:resultados-cpu}. Entre as cargas, \verb|acc_result| assume valores intermediários (como 12 e 36), pois o circuito é combinacional e recalcula a cada mudança nos operandos guardados. Apenas o valor presente durante \verb|acc_exec| é gravado em \verb|rd|.
+
+\begin{figure}[htbp]
+    \centering
+    \caption{Formas de onda da execução do programa \texttt{ACC\_type.txt} no processador.}
+    \includegraphics[width=\textwidth]{include/wave_acc.png}
+    \label{fig:wave-acc}
+    \legend{Fonte: Autoria própria (2026)}
+\end{figure}
+
+A diferença de 16 ciclos se deve à forma de fornecer os operandos: a interface com registradores internos precisa de mais instruções 
+para prepará-los e carregá-los antes de cada execução. As contagens se referem aos programas completos, incluindo a cópia dos resultados para a memória. 
+
+\section{Conclusão}
+
+O miniacelerador calculou corretamente a saída do neurônio nos casos testados, tanto isoladamente quanto integrado 
+ao processador RISC-V, incluindo a atuação da ReLU e os valores extremos de 8 \emph{bits}. A instrução \texttt{neuron} 
+mostrou-se a opção mais compacta, enquanto a interface com registradores internos evita o empacotamento dos operandos ao custo 
+de mais instruções.
 \section*{Declaração de uso de Inteligência Artificial}
 
 Em conformidade com a Política de Integridade em Pesquisa da UFRN (Resolução nº 36/2026-CONSEPE), declaramos que a ferramenta Google Gemini Neon 4 foi utilizada como recurso auxiliar durante a elaboração deste trabalho, especificamente para revisão linguística, apoio à formatação em LaTeX e na geração de casos de teste.
